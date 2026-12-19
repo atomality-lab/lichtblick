@@ -8,7 +8,133 @@ const save=()=>localStorage.setItem(key,JSON.stringify(s));
 const choose=a=>a[Math.floor(Math.random()*a.length)];
 const all=()=>[...s.own,...library];
 const get=id=>all().find(t=>t.id===id);
-const pool=k=>all().filter(t=>t.kind===k&&(!s.off[k]||t.mine));
+const themes=['Freundlichkeit','Selbstliebe','Kreativität','Verbundenheit','Natur','Musik','Reflexion','Selbstfürsorge','Kreativität','Dankbarkeit','Reflexion','Achtsamkeit','Kreativität','Selbstfürsorge','Dankbarkeit','Natur','Kreativität','Verbundenheit','Kreativität','Achtsamkeit','Verbundenheit','Selbstliebe','Neugier','Achtsamkeit','Musik','Kreativität','Selbstfürsorge','Neugier','Reflexion','Verbundenheit','Kreativität','Musik','Kreativität','Selbstfürsorge','Achtsamkeit','Reflexion','Verbundenheit','Kreativität','Selbstfürsorge','Freundlichkeit','Kreativität','Achtsamkeit','Musik','Kreativität','Reflexion','Natur','Selbstfürsorge','Kreativität','Verbundenheit','Reflexion'];
+library.filter(t=>t.kind==='c').forEach((t,i)=>t.category=themes[i]);
+s.excluded??={t:[],c:[]};
+s.own.forEach(t=>t.category||='Eigene');
+const uid=()=>crypto.randomUUID?.()||Date.now()+'-'+Math.random();
+const categories=k=>[...new Set(all().filter(t=>t.kind===k).map(t=>t.category))].sort((a,b)=>a.localeCompare(b,'de'));
+const pool=k=>all().filter(t=>t.kind===k&&(!s.off[k]||t.mine)&&!s.excluded[k].includes(t.category));
+function repair(k){
+ if(!pool(k).length){s.off[k]=false;s.excluded[k]=[]}
+ if(!get(s[k]))draw(k)
+}
+function selectField(parent,label,options){
+ const input=add(parent,'select');input.setAttribute('aria-label',label);
+ for(const [value,title] of options)add(input,'option',title).value=value;
+ return input
+}
+function categoryField(k,value='Eigene'){
+ const input=add(box,'input');input.placeholder='Kategorie';input.maxLength=35;input.value=value;
+ input.setAttribute('list','categories');input.setAttribute('aria-label','Kategorie');
+ const list=add(box,'datalist');list.id='categories';
+ for(const name of categories(k))add(list,'option').value=name;
+ return input
+}
+function filters(k){
+ page('Tägliche Auswahl');
+ add(box,'p','Wähle die Kategorien für den nächsten Wechsel. Deine heutige Auswahl bleibt erhalten.');
+ const checks=[];
+ function tick(text,value){
+ const l=add(box,'label'),c=add(l,'input');c.type='checkbox';c.checked=value;l.append(' '+text);return c
+ }
+ const own=tick('Nur eigene Einträge',!!s.off[k]);
+ const names=categories(k);
+ add(box,'button','Alle',()=>checks.forEach(c=>c.checked=true));
+ add(box,'button','Keine',()=>checks.forEach(c=>c.checked=false));
+ names.forEach(name=>checks.push(tick(name,!s.excluded[k].includes(name))));
+ add(box,'button','Übernehmen',()=>{
+ const excluded=names.filter((_,i)=>!checks[i].checked);
+ if(!all().some(t=>t.kind===k&&(!own.checked||t.mine)&&!excluded.includes(t.category)))return alert('Bitte wähle mindestens eine Kategorie mit passenden Einträgen.');
+ s.off[k]=own.checked;s.excluded[k]=excluded;render();manage(k)
+ }).className='primary';
+ add(box,'button','Zurück',()=>manage(k))
+}
+function manage(k){
+ if(k==='p')return gallery();
+ const fav=k==='f',kind=fav?'t':k;
+ page({t:'Meine Gedanken',c:'Challenges',f:'Favoriten'}[k]);
+ add(box,'button','‹ Übersicht',settings);
+ if(!fav){
+ add(box,'button','＋ Neuer Eintrag',()=>edit(k)).className='primary';
+ add(box,'button','Importieren',()=>importPage(k));
+ add(box,'button','Tägliche Auswahl · '+pool(k).length,()=>filters(k))
+ }
+ const query=add(box,'input');query.type='search';query.placeholder='Text, Kategorie oder Quelle';
+ const cat=selectField(box,'Kategorie',[['','Alle Kategorien'],...categories(kind).map(x=>[x,x])]);
+ const origin=selectField(box,'Herkunft',[['','Alle Einträge'],['mine','Eigene'],['default','Mitgelieferte']]);
+ const count=add(box,'div'),rows=add(box,'div');count.className='meta';
+ function list(){
+ rows.replaceChildren();
+ const q=query.value.trim().toLowerCase();
+ const found=(fav?s.fav.map(get).filter(Boolean):all()).filter(t=>t.kind===kind&&(!cat.value||cat.value===t.category)&&(!origin.value||!!t.mine===(origin.value==='mine'))&&[t.text,t.category,t.author].join(' ').toLowerCase().includes(q));
+ count.textContent=fav&&!s.fav.length?'Speichere Gedanken mit dem Lesezeichen.':found.length+' Treffer';
+ let offset=0;
+ function more(){
+ for(const t of found.slice(offset,offset+20)){
+ const row=add(rows,'div');row.className='entry';
+ add(row,'div',t.category+(t.mine?' · Eigener Eintrag':'')).className='meta';
+ add(row,'div',t.text).className='quote';
+ if(t.author)add(row,'div',t.author).className='meta';
+ add(row,'button','Anzeigen',()=>{
+ if(s[kind]!==t.id){s[kind]=t.id;(s.used[kind]??=[]).push(t.id);if(kind==='c')s.state=0}
+ render();if(kind==='c')challenge();else modal.close()
+ });
+ if(kind==='t'){
+ const label=()=>s.fav.includes(t.id)?'★ Entfernen':'☆ Merken';
+ const star=add(row,'button',label(),()=>{favorite(t.id);if(fav)list();else star.textContent=label()});
+ const copyButton=add(row,'button','Kopieren',async()=>{
+ const content=[t.text,t.author].filter(Boolean).join(' — ');
+ try{await navigator.clipboard.writeText(content);copyButton.textContent='Kopiert ✓'}catch{prompt('Text kopieren',content)}
+ })
+ }
+ if(t.mine&&!fav){
+ add(row,'button','Bearbeiten',()=>edit(k,t));
+ add(row,'button','Löschen',()=>{
+ if(!confirm('Diesen Eintrag löschen?'))return;
+ s.own=s.own.filter(x=>x!==t);s.fav=s.fav.filter(id=>id!==t.id);repair(k);render();manage(k)
+ })
+ }
+ }
+ offset+=20;
+ if(found.length>offset){const button=add(rows,'button','Weitere anzeigen',()=>{button.remove();more()})}
+ }
+ more()
+ }
+ query.oninput=cat.onchange=origin.onchange=list;list()
+}
+function edit(k,item){
+ page('Eintrag');
+ const field=add(box,'textarea');field.rows=4;field.maxLength=160;field.placeholder='Dein Text (max. 160 Zeichen)';field.value=item?.text||'';
+ const author=add(box,'input');author.hidden=k==='c';author.placeholder='Autor oder Quelle (optional)';author.maxLength=50;author.value=item?.author||'';
+ add(box,'div','Kategorie auswählen oder eintragen').className='meta';
+ const cat=categoryField(k,item?.category);
+ add(box,'button','Speichern',()=>{
+ if(!field.value.trim())return field.focus();
+ const t=item||{id:uid(),mine:true,kind:k};t.text=field.value.trim();t.author=author.value.trim();t.category=cat.value.trim()||'Eigene';
+ if(!item)s.own.unshift(t);repair(k);render();manage(k)
+ }).className='primary';add(box,'button','Abbrechen',()=>manage(k))
+}
+function gallery(){
+ page('Meine Fotos');add(box,'button','‹ Übersicht',settings);
+ if(photos.length)check('Mitgelieferte Fotos anzeigen',!s.off.p,v=>{s.off.p=!v;background()});
+ const input=add(box,'input');input.type='file';input.multiple=true;input.accept='image/*';
+ input.onchange=async()=>{
+ input.disabled=true;
+ for(const f of Array.from(input.files))try{await upload(f)}catch{alert('Foto konnte nicht gespeichert werden. Bitte prüfe Format und Speicherplatz.')}
+ if(modal.open&&input.isConnected)gallery()
+ };
+ for(const item of [...photos,...Array.from({length:10},(_,id)=>({id}))]){
+ const row=add(box,'div');row.className='entry';
+ const img=add(row,'img');img.alt='Hintergrund';
+ if(item.blob){img.onload=()=>URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(item.blob)}else img.src=item.id+'.jpg';
+ add(row,'button','Anzeigen',()=>{background(item.id);modal.close()});
+ if(item.blob)add(row,'button','Löschen',async()=>{
+ if(!confirm('Dieses Foto löschen?'))return;
+ await write('delete',item.id);photos=photos.filter(x=>x!==item);if(!photos.length)s.off.p=false;background();gallery()
+ })
+ }
+}
 function draw(k){
  const a=pool(k).map(t=>t.id);
  let free=a.filter(id=>!s.used[k]?.includes(id));
@@ -29,7 +155,7 @@ function render(){
  $('star').setAttribute('aria-pressed',String(s.fav.includes(s.t)));
  $('heart').className=['','gold','filled'][s.state];
  $('heart').hidden=!!s.hide;
- $('next').disabled=pool('t').length<2;
+ $('next').disabled=pool('t').length<2&&pool('t').some(t=>t.id===s.t);
  fit();save()
 }
 function background(id){
@@ -68,7 +194,7 @@ function challenge(){
  s.state||=1;render();page('Dein Impuls für heute');
  add(box,'blockquote',get(s.c).text);
  add(box,'button',s.state===2?'Haken entfernen':'Erledigt ✓',()=>{s.state=s.state===2?1:2;render();modal.close()}).className='primary';
- if(pool('c').length>1)add(box,'button','Andere Challenge ↻',()=>{draw('c');challenge()})
+ if(pool('c').length>1||!pool('c').some(t=>t.id===s.c))add(box,'button','Andere Challenge ↻',()=>{draw('c');challenge()})
 }
 $('heart').onclick=challenge;
 function check(label,value,fn){
@@ -82,51 +208,9 @@ function settings(){
  }
  check('Tageschallenge anzeigen',!s.hide,v=>s.hide=!v);
  add(box,'p','Tippe aufs Bild, um die Symbole aus- oder einzublenden. Ein gewechselter Gedanke bleibt bis morgen.');
- add(box,'p','Lichtblick · v0.1.0 · Deine Inhalte bleiben in diesem Browser auf diesem Gerät. Beim Löschen der Websitedaten gehen sie verloren.')
+ add(box,'p','Lichtblick · v0.2.0 · Deine Inhalte bleiben in diesem Browser auf diesem Gerät. Beim Löschen der Websitedaten gehen sie verloren.')
 }
 $('settings').onclick=settings;
-function manage(k){
- page({p:'Meine Fotos',t:'Meine Gedanken',c:'Challenges',f:'Favoriten'}[k]);
- add(box,'button','‹ Übersicht',settings);
- if(k==='f'){
- if(!s.fav.length)add(box,'p','Mit dem Lesezeichen speicherst du einen Gedanken.');
- for(const id of s.fav){const t=get(id);add(box,'p',[t.text,t.author].filter(Boolean).join(' · '));add(box,'button','Entfernen',()=>{favorite(id);manage(k)})}return
- }
- const list=k==='p'?photos:s.own.filter(t=>t.kind===k);
- if(list.length)check('Mitgelieferte Inhalte anzeigen',!s.off[k],v=>{
- s.off[k]=!v;if(k==='p')background();else if(!pool(k).some(t=>t.id===s[k]))draw(k)
- });
- if(k==='p'){
- const input=add(box,'input');input.type='file';input.multiple=true;input.accept='image/*';
- input.onchange=async()=>{
- input.disabled=true;
- for(const f of Array.from(input.files))try{await upload(f)}catch{alert('Foto konnte nicht gespeichert werden. Bitte prüfe Format und Speicherplatz.')}
- if(modal.open)manage(k)
- };
- }else add(box,'button','＋ Neuer Eintrag',()=>edit(k)).className='primary';
- for(const item of list){
- const row=add(box,'p');
- if(k==='p'){const img=add(row,'img');img.onload=()=>URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(item.blob)}
- else{add(row,'div',item.text);add(row,'button','Bearbeiten',()=>edit(k,item))}
- add(row,'button','Anzeigen',()=>{if(k==='p')background(item.id);else {s[k]=item.id;if(k==='c')s.state=0}render();if(k==='c')challenge();else modal.close()});
- add(row,'button','Löschen',async()=>{
- if(!confirm('Diesen Eintrag löschen?'))return;
- if(list.length===1)s.off[k]=false;
- if(k==='p'){await write('delete',item.id);photos=photos.filter(x=>x!==item);background()}
- else{s.own=s.own.filter(x=>x!==item);s.fav=s.fav.filter(x=>x!==item.id);if(s[k]===item.id)draw(k)}
- render();manage(k)
- })
- }
-}
-function edit(k,item){
- page('Eintrag');const field=add(box,'textarea');field.rows=4;field.maxLength=160;field.placeholder='Dein Text (max. 160 Zeichen)';field.value=item?.text||'';
- const author=add(box,'input');author.hidden=k==='c';author.placeholder='Autor oder Quelle (optional)';author.maxLength=50;author.value=item?.author||'';
- add(box,'button','Speichern',()=>{
- if(!field.value.trim())return field.focus();
- const t=item||{id:crypto.randomUUID?.()||Date.now()+"-"+Math.random(),mine:true,kind:k};t.text=field.value.trim();t.author=author.value.trim();
- if(!item)s.own.unshift(t);render();manage(k)
- }).className='primary';add(box,'button','Abbrechen',()=>manage(k))
-}
 function write(method,value){
  return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readwrite');tx.oncomplete=resolve;tx.onabort=reject;tx.objectStore('photos')[method](value)})
 }
@@ -143,3 +227,73 @@ req.onupgradeneeded=()=>req.result.createObjectStore('photos',{keyPath:'id'});
 req.onsuccess=()=>{db=req.result;db.transaction('photos').objectStore('photos').getAll().onsuccess=e=>{photos=e.target.result;start()}};
 req.onerror=()=>{start();alert('Fotospeicher nicht verfügbar.')};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js');
+
+function csvRows(data,sep){
+ const rows=[];let row=[],cell='',quoted=false,closed=false;
+ for(let i=0;i<data.length;i++){
+ const ch=data[i];
+ if(quoted){
+ if(ch!=='"')cell+=ch;
+ else if(data[i+1]==='"'){cell+='"';i++}
+ else{quoted=false;closed=true}
+ }else if(ch===sep||ch==='\n'){
+ row.push(cell.trim());cell='';closed=false;
+ if(ch==='\n'){rows.push(row);row=[]}
+ }else if(closed&&ch.trim())throw Error('Unerwarteter Text nach einem Anführungszeichen.');
+ else if(ch==='"'&&!cell.trim())quoted=true;
+ else cell+=ch
+ }
+ if(quoted)throw Error('Ein schließendes Anführungszeichen fehlt.');
+ row.push(cell.trim());rows.push(row);return rows
+}
+function parseImport(data,csv,k,category){
+ data=data.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+ if(data.includes('\uFFFD'))throw Error('Bitte speichere die Datei als UTF-8.');
+ const header=data.split('\n')[0];
+ const rows=csv?csvRows(data,header.includes(';')?';':','):data.split('\n').map(line=>[line.trim()]);
+ const cols=csv?rows.shift().map(x=>x.toLowerCase()):['text'];
+ if(!cols.includes('text')||new Set(cols).size!==cols.length||cols.some(x=>!['text','kategorie','autor','quelle'].includes(x)))throw Error('Bitte prüfe die Kopfzeile. Beispiel: Text;Kategorie;Autor');
+ const norm=x=>x.replace(/\s+/g,' ').toLowerCase();
+ const seen=new Set(all().filter(t=>t.kind===k).map(t=>norm(t.text)));
+ const items=[],bad=[];let duplicates=0;
+ rows.forEach((row,i)=>{
+ if(!row.some(Boolean))return;
+ const value=name=>row[cols.indexOf(name)]||'';
+ const text=value('text'),cat=value('kategorie')||category,author=value('autor')||value('quelle');
+ if(!text||text.length>160||cat.length>35||author.length>50||row.length>cols.length){bad.push(i+(csv?2:1));return}
+ if(seen.has(norm(text))){duplicates++;return}
+ seen.add(norm(text));items.push({text,category:cat,author,id:uid(),kind:k,mine:true})
+ });
+ return {items,bad,duplicates}
+}
+function importPage(k){
+ page(k==='t'?'Gedanken importieren':'Challenges importieren');
+ add(box,'button','‹ Zurück',()=>manage(k));
+ add(box,'p','TXT mit einem Text pro Zeile oder CSV mit Kopfzeile „Text;Kategorie;Autor“. Kategorie und Autor sind optional. Bitte UTF-8 verwenden.');
+ add(box,'div','Kategorie für Zeilen ohne Angabe').className='meta';
+ const cat=categoryField(k);
+ const input=add(box,'input');input.type='file';input.accept='.txt,.csv';
+ const area=add(box,'textarea');area.placeholder='Oder hier einen Text pro Zeile einfügen';area.rows=4;
+ const preview=add(box,'div');
+ const checkButton=add(box,'button','Vorschau',async()=>{
+ preview.replaceChildren();
+ try{
+ const file=input.files[0];
+ if(file&&file.size>2000000)throw Error('Bitte höchstens 2 MB pro Datei.');
+ const result=parseImport(file?await file.text():area.value,file&&/\.csv$/i.test(file.name),k,cat.value.trim()||'Eigene');
+ const {items,bad,duplicates}=result;
+ add(preview,'p',items.length+' neu · '+duplicates+' doppelt · '+bad.length+' ungültig');
+ if(bad.length)add(preview,'p','Ungültige Datensätze ab Dateianfang gezählt (max. 160 Zeichen Text, 35 Kategorie, 50 Autor) – '+bad.slice(0,20).join(', '));
+ if(!items.length)return;
+ for(const t of items.slice(0,4))add(preview,'p',t.category+' · '+t.text);
+ add(preview,'button',items.length+' übernehmen',()=>{
+ const old=s.own;s.own=items.concat(old);
+ try{save()}catch{s.own=old;alert('Nicht genügend Speicher. Der Import wurde abgebrochen.');return}
+ render();manage(k)
+ }).className='primary'
+ }catch(e){add(preview,'p',e.message)}
+ });
+ input.onchange=()=>{area.disabled=!!input.files.length;preview.replaceChildren()};
+ cat.oninput=area.oninput=()=>preview.replaceChildren();
+ box.append(preview)
+}

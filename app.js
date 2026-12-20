@@ -144,7 +144,7 @@ function draw(k){
  if(k==='c')s.state=0;
 }
 function fit(){
- let size=42;
+ let size=Number(activeLook.size);
  do{card.style.fontSize=size--+'px'}while(size>=10&&($('copy').offsetHeight>card.clientHeight*(card.className==='oval'?.64:.73)||$('copy').scrollWidth>$('copy').clientWidth+1))
 }
 function render(){
@@ -171,12 +171,12 @@ function start(){
  if(s.day!==date()){
  modal.close();s.day=date();draw('t');draw('c')
  }
- card.className=s.shape=choose(['square','oval','sign','frame','paper','bubble'].filter(x=>x!==s.shape));
+ s.shape=nextShape(s.design.shapes,s.shape);paint(s.design,s.shape);
  background();render()
 }
 window.onresize=fit;
-document.onvisibilitychange=()=>{if(!document.hidden)start()};
-setInterval(()=>{if(!document.hidden&&s.day!==date())start()},10000);
+document.onvisibilitychange=()=>{if(!document.hidden&&!modal.open)start()};
+setInterval(()=>{if(!document.hidden&&!modal.open&&s.day!==date())start()},10000);
 $('scene').onclick=e=>{if(!e.target.closest('button'))$('scene').classList.toggle('quiet')};
 $('next').onclick=()=>{draw('t');render()};
 function favorite(id){
@@ -203,12 +203,13 @@ function check(label,value,fn){
 }
 function settings(){
  page('Einstellungen');
+ add(box,'button','Gestaltung  ›',designPage).className='designLink';
  for(const [k,name] of Object.entries({p:'Meine Fotos',t:'Meine Gedanken',c:'Meine Challenges',f:'Meine Favoriten'})){
  add(box,'button',name+'  ›',()=>manage(k)).style.cssText='display:block;width:100%;text-align:left;margin:10px 0'
  }
  check('Tageschallenge anzeigen',!s.hide,v=>s.hide=!v);
  add(box,'p','Tippe aufs Bild, um die Symbole aus- oder einzublenden. Ein gewechselter Gedanke bleibt bis morgen.');
- add(box,'p','Lichtblick · v0.2.0 · Deine Inhalte bleiben in diesem Browser auf diesem Gerät. Beim Löschen der Websitedaten gehen sie verloren.')
+ add(box,'p','Lichtblick · v0.3.0 · Deine Inhalte bleiben in diesem Browser auf diesem Gerät. Beim Löschen der Websitedaten gehen sie verloren.')
 }
 $('settings').onclick=settings;
 function write(method,value){
@@ -296,4 +297,114 @@ function importPage(k){
  input.onchange=()=>{area.disabled=!!input.files.length;preview.replaceChildren()};
  cat.oninput=area.oninput=()=>preview.replaceChildren();
  box.append(preview)
+}
+
+const shapes={square:'Quadrat',oval:'Ellipse',sign:'Schild',frame:'Rahmen',paper:'Papier',bubble:'Sprechblase',arch:'Rundbogen',deco:'Art déco',bloom:'Blüte'};
+const fonts={classic:['Klassisch','Georgia,serif'],clear:['Klar','system-ui,sans-serif'],book:['Buchschrift','Palatino,"Palatino Linotype","Book Antiqua",serif'],type:['Schreibmaschine','"Courier New",monospace'],italic:['Kursiv','Georgia,serif']};
+const palettes={
+ honey:['Honig','#fff7e6','#fae8c9','#432e1d','#996427'],
+ sage:['Salbei','#f5faee','#dce9d5','#203e32','#53755e'],
+ rose:['Rosenholz','#fff5f1','#f5dcd9','#522b39','#9c5860'],
+ coast:['Meerglas','#f4fbfc','#d7ecf3','#193849','#386983'],
+ night:['Nachtblau','#24374c','#142235','#fff5df','#efc783'],
+ plum:['Pflaume','#50354d','#2e2035','#fff5eb','#f0c5a6']
+};
+const defaults=()=>({font:'classic',size:42,palette:'honey',opacity:100,ornament:'auto',shapes:Object.keys(shapes)});
+s.design??=defaults();
+let activeLook=s.design;
+function nextShape(list,current){
+ return choose(list.filter(x=>x!==current))||list[0]
+}
+function paint(d,shape){
+ activeLook=d;
+ const [,light,dark,ink,accent]=palettes[d.palette];
+ const alpha=Math.round(255*d.opacity/100).toString(16).padStart(2,'0');
+ card.className=shape;
+ card.style.fontFamily=fonts[d.font][1];
+ card.style.fontStyle=d.font==='italic'?'italic':'normal';
+ card.style.color=ink;
+ card.style.setProperty('--top',light+alpha);
+ card.style.setProperty('--bottom',dark+alpha);
+ card.style.setProperty('--accent',accent);
+ card.dataset.ornament=d.ornament;
+ $('motif').textContent=({star:'✧  ✦  ✧',flower:'❧',heart:'♡'})[d.ornament]||'';
+ fit()
+}
+function designPage(){
+ const draft={...s.design,shapes:[...s.design.shapes]};
+ let current=s.shape;
+ function build(){
+ page('Gestaltung');
+ const actions=add(box,'div');actions.className='designActions';
+ add(actions,'button','Vorschau',preview);
+ add(actions,'button','Speichern',()=>{
+ s.design=draft;s.shape=current;paint(draft,current);save();modal.close()
+ }).className='primary';
+ function menu(label,key,options){
+ const l=add(box,'label',label);
+ const field=selectField(l,label,options);field.value=draft[key];
+ field.onchange=()=>draft[key]=field.value
+ }
+ menu('Schrift','font',Object.entries(fonts).map(([v,f])=>[v,f[0]]));
+ function range(name,key,min,max,unit){
+ const l=add(box,'label'),title=add(l,'span'),input=add(l,'input');
+ input.type='range';input.min=min;input.max=max;input.value=draft[key];
+ input.setAttribute('aria-label',name);
+ input.oninput=()=>{draft[key]=Number(input.value);title.textContent=name+' · '+input.value+unit};input.oninput()
+ }
+ range('Maximale Schriftgröße','size',24,60,' px');
+ add(box,'div','Bei langen Texten passt sich die Größe automatisch an.').className='meta';
+ add(box,'strong','Farben');
+ const swatches=add(box,'div');swatches.className='swatches';
+ for(const [key,[label,a,b,c]] of Object.entries(palettes)){
+ const btn=add(swatches,'button',label,()=>{
+ draft.palette=key;
+ for(const other of swatches.children)other.setAttribute('aria-pressed',String(other===btn))
+ });
+ btn.style.background='linear-gradient(130deg,'+a+','+b+')';btn.style.color=c;
+ btn.setAttribute('aria-pressed',String(key===draft.palette))
+ }
+ range('Deckkraft der Karte','opacity',65,100,' %');
+ menu('Verzierung','ornament',[['auto','Passend zur Form'],['branch','Zweig'],['star','Sterne'],['flower','Ranke'],['heart','Herz'],['none','Ohne']]);
+ add(box,'strong','Kartenformen');
+ add(box,'div','Eine Form bleibt fest. Bei mehreren wechselt die Form zufällig.').className='meta';
+ const grid=add(box,'div');grid.className='shapeGrid';
+ for(const [key,label] of Object.entries(shapes)){
+ const button=add(grid,'button','',()=>{
+ if(draft.shapes.includes(key)){
+ if(draft.shapes.length===1)return;
+ draft.shapes=draft.shapes.filter(x=>x!==key);
+ if(current===key)current=draft.shapes[0]
+ }else{draft.shapes.push(key);current=key}
+ refresh()
+ });
+ button.value=key;
+ add(button,'i').className='mini-'+key;add(button,'span',label);
+ }
+ function refresh(){for(const b of grid.children)b.setAttribute('aria-pressed',String(draft.shapes.includes(b.value)))}
+ refresh();
+ add(box,'button','Alle Formen',()=>{draft.shapes=Object.keys(shapes);refresh()});
+ const solo=selectField(box,'Eine feste Form wählen',[['','Eine feste Form wählen …'],...Object.entries(shapes)]);solo.onchange=()=>{if(solo.value){current=solo.value;draft.shapes=[current];refresh();solo.value=''}};
+ add(box,'p','Die Vorschau zeigt deinen aktuellen Tagesgedanken. Erst „Speichern“ übernimmt die Änderungen.');
+ add(box,'button','Standard wiederherstellen',()=>{Object.assign(draft,defaults());current=s.shape;build()});
+ add(box,'button','Abbrechen',settings)
+ }
+ function preview(){
+ const pos=modal.scrollTop;
+ modal.classList.add('preview');
+ const bar=add(modal,'div');bar.className='previewBar';
+ const back=add(bar,'button','‹ Gestaltung',exitPreview);
+ const cycle=add(bar,'button','',()=>{
+ current=draft.shapes[(draft.shapes.indexOf(current)+1)%draft.shapes.length];show()
+ });
+ function show(){paint(draft,current);cycle.textContent=shapes[current]+(draft.shapes.length>1?'  →':'');cycle.disabled=draft.shapes.length===1}
+ function exitPreview(){
+ modal.classList.remove('preview');bar.remove();paint(s.design,s.shape);
+ modal.oncancel=modal.onclose=null;modal.scrollTop=pos;actionsFocus()
+ }
+ function actionsFocus(){if(modal.open)box.querySelector('button').focus({preventScroll:true})}
+ modal.oncancel=e=>{e.preventDefault();exitPreview()};
+ modal.onclose=exitPreview;show();back.focus()
+ }
+ build()
 }

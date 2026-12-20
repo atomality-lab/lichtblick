@@ -4,7 +4,15 @@ const key='lichtblick:'+new URL('.',location.href).pathname;
 const s=JSON.parse(localStorage.getItem(key)||'null')||{own:[],fav:[],off:{},used:{},state:0};
 let photos=[],db,photoURL;
 const date=()=>new Date().toDateString();
-const save=()=>localStorage.setItem(key,JSON.stringify(s));
+let restoring=false,ready=false,uploads=0;
+function currentVersion(){
+ return JSON.parse(localStorage.getItem(key)||'{}').slot===s.slot
+}
+function save(){
+ if(restoring)return;
+ if(!currentVersion()){location.reload();return}
+ localStorage.setItem(key,JSON.stringify(s))
+}
 const choose=a=>a[Math.floor(Math.random()*a.length)];
 const all=()=>[...s.own,...library];
 const get=id=>all().find(t=>t.id===id);
@@ -204,18 +212,20 @@ function check(label,value,fn){
 function settings(){
  page('Einstellungen');
  add(box,'button','Gestaltung  ›',designPage).className='designLink';
+ add(box,'button','Datensicherung  ›',backupPage).className='backupLink';
  for(const [k,name] of Object.entries({p:'Meine Fotos',t:'Meine Gedanken',c:'Meine Challenges',f:'Meine Favoriten'})){
  add(box,'button',name+'  ›',()=>manage(k)).style.cssText='display:block;width:100%;text-align:left;margin:10px 0'
  }
  check('Tageschallenge anzeigen',!s.hide,v=>s.hide=!v);
  add(box,'p','Tippe aufs Bild, um die Symbole aus- oder einzublenden. Ein gewechselter Gedanke bleibt bis morgen.');
- add(box,'p','Lichtblick · v0.3.0 · Deine Inhalte bleiben in diesem Browser auf diesem Gerät. Beim Löschen der Websitedaten gehen sie verloren.')
+ add(box,'p','Lichtblick · v0.4.0 · Deine Inhalte bleiben in diesem Browser auf diesem Gerät. Beim Löschen der Websitedaten gehen sie verloren.')
 }
 $('settings').onclick=settings;
 function write(method,value){
  return new Promise((resolve,reject)=>{const tx=db.transaction('photos','readwrite');tx.oncomplete=resolve;tx.onabort=reject;tx.objectStore('photos')[method](value)})
 }
-async function upload(file){
+async function upload(file){uploads++;try{await storePhoto(file)}finally{uploads--}}
+async function storePhoto(file){
  const img=new Image();img.src=URL.createObjectURL(file);
  try{await img.decode()}finally{URL.revokeObjectURL(img.src)}
  const ratio=Math.min(1,1920/Math.max(img.width,img.height)),canvas=document.createElement('canvas');
@@ -223,9 +233,10 @@ async function upload(file){
  const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.88));if(!blob)throw Error();
  const item={id:crypto.randomUUID?.()||Date.now()+"-"+Math.random(),blob};await write('put',item);photos.unshift(item);background(item.id)
 }
-const req=indexedDB.open(key,1);
+const photoKey=slot=>slot?key+'#photos-'+slot:key;
+const req=indexedDB.open(photoKey(s.slot),1);
 req.onupgradeneeded=()=>req.result.createObjectStore('photos',{keyPath:'id'});
-req.onsuccess=()=>{db=req.result;db.transaction('photos').objectStore('photos').getAll().onsuccess=e=>{photos=e.target.result;start()}};
+req.onsuccess=()=>{db=req.result;db.transaction('photos').objectStore('photos').getAll().onsuccess=e=>{photos=e.target.result;ready=true;start()}};
 req.onerror=()=>{start();alert('Fotospeicher nicht verfügbar.')};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js');
 
@@ -407,4 +418,160 @@ function designPage(){
  modal.onclose=exitPreview;show();back.focus()
  }
  build()
+}
+
+// Eine Datei mit Kopfzeile, Prüfsummen, JSON und unveränderten JPEG-Daten.
+const utf8=new TextEncoder();
+const marker='LICHTBLICK-1\n';
+function requireValid(value){
+ if(!value)throw Error('Die Datei ist unvollständig, beschädigt oder hat ein anderes Format.')
+}
+async function digest(blob){
+ const bytes=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+ return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
+}
+function summary(data,n){
+ const thoughts=data.own.filter(t=>t.kind==='t').length;
+ return [thoughts+' eigene Gedanken',(data.own.length-thoughts)+' eigene Challenges',n+' eigene Fotos',data.fav.length+' Favoriten','Farbwelt „'+palettes[data.design.palette][0]+'“'].join(' · ')
+}
+function checkState(data){
+ const arr=Array.isArray, str=x=>typeof x==='string', flag=x=>x===undefined||typeof x==='boolean';
+ const option=(obj,x)=>str(x)&&Object.hasOwn(obj,x);
+ requireValid(data&&arr(data.own)&&arr(data.fav)&&data.design&&data.off&&data.used&&data.excluded);
+ const map=new Map(library.map(x=>[x.id,x.kind]));
+ for(const t of data.own){
+ requireValid(t&&str(t.id)&&t.id&&!map.has(t.id)&&t.mine===true&&['t','c'].includes(t.kind)&&str(t.text)&&t.text.trim()&&t.text.length<=160&&str(t.category)&&t.category.length<=35&&(t.author===undefined||str(t.author)&&t.author.length<=50));
+ map.set(t.id,t.kind)
+ }
+ for(const k of ['t','c']){
+ requireValid(map.get(data[k])===k&&flag(data.off[k])&&arr(data.used[k])&&data.used[k].every(str)&&arr(data.excluded[k])&&data.excluded[k].every(str));
+ requireValid([...data.own,...library].some(t=>t.kind===k&&(!data.off[k]||t.mine)&&!data.excluded[k].includes(t.category)))
+ }
+ const d=data.design;
+ requireValid(flag(data.hide)&&flag(data.off.p)&&data.fav.every(id=>map.get(id)==='t')&&[0,1,2].includes(data.state)&&str(data.day)&&Number.isFinite(Date.parse(data.day)));
+ requireValid(option(fonts,d.font)&&option(palettes,d.palette)&&Number.isInteger(d.size)&&d.size>=24&&d.size<=60&&Number.isInteger(d.opacity)&&d.opacity>=65&&d.opacity<=100);
+ requireValid(['auto','branch','star','flower','heart','none'].includes(d.ornament)&&arr(d.shapes)&&d.shapes.length&&d.shapes.every(x=>option(shapes,x))&&d.shapes.includes(data.shape))
+}
+async function packBackup(state,images){
+ const data=JSON.parse(JSON.stringify(state));delete data.slot;
+ checkState(data);
+ const entries=[];
+ for(const p of images)entries.push({id:p.id,size:p.blob.size,hash:await digest(p.blob)});
+ const meta=new Blob([JSON.stringify({created:new Date().toISOString(),data,entries})]);
+ const prefix=marker+String(meta.size).padStart(10,'0')+await digest(meta);
+ return new Blob([utf8.encode(prefix),meta,...images.map(p=>p.blob)],{type:'application/octet-stream'})
+}
+async function decodePhoto(blob){
+ const image=new Image();image.src=URL.createObjectURL(blob);
+ try{await image.decode();requireValid(image.naturalWidth<=1920&&image.naturalHeight<=1920)}
+ finally{URL.revokeObjectURL(image.src)}
+}
+async function unpackBackup(file,verify=decodePhoto){
+ const header=marker.length+74;
+ const prefix=await file.slice(0,header).text();
+ requireValid(prefix.startsWith(marker));
+ const length=Number(prefix.slice(marker.length,marker.length+10));
+ requireValid(Number.isSafeInteger(length)&&length>0&&length<=32*1024*1024&&header+length<=file.size);
+ const meta=file.slice(header,header+length);
+ requireValid(await digest(meta)===prefix.slice(-64));
+ const {created,data,entries}=JSON.parse(await meta.text());
+ requireValid(typeof created==='string'&&Number.isFinite(Date.parse(created))&&Array.isArray(entries));
+ checkState(data);
+ const images=[],ids=new Set();
+ let offset=header+length;
+ for(const entry of entries){
+ const {id,size,hash}=entry;
+ requireValid(typeof id==='string'&&id&&!ids.has(id)&&Number.isSafeInteger(size)&&size>0&&size<=32*1024*1024&&offset+size<=file.size);
+ const blob=file.slice(offset,offset+size,'image/jpeg');
+ requireValid(await digest(blob)===hash);
+ await verify(blob);ids.add(id);images.push({id,blob});offset+=size
+ }
+ requireValid(offset===file.size);
+ requireValid(ids.has(data.photo)||Number.isInteger(data.photo)&&data.photo>=0&&data.photo<10);
+ return {created,data,images}
+}
+function stagePhotos(name,images){
+ return new Promise((resolve,reject)=>{
+ const open=indexedDB.open(name,1);
+ open.onupgradeneeded=()=>open.result.createObjectStore('photos',{keyPath:'id'});
+ open.onerror=()=>reject(open.error);
+ open.onsuccess=()=>{
+ const next=open.result;
+ try{
+ const tx=next.transaction('photos','readwrite');
+ tx.onabort=()=>{next.close();reject(tx.error)};
+ tx.oncomplete=()=>resolve(next);
+ const store=tx.objectStore('photos');
+ for(const image of images)store.add(image)
+ }catch(err){next.close();reject(err)}
+ }
+ })
+}
+async function restoreBackup({data,images},stage=stagePhotos){
+ const slot=uid(),name=photoKey(slot),old=db;
+ let next;
+ restoring=true;
+ try{
+ next=await stage(name,images);
+ if(!currentVersion())throw Error('Stand geändert');
+ const restored={...data,slot};
+ localStorage.setItem(key,JSON.stringify(restored));
+ for(const k of Object.keys(s))delete s[k];
+ Object.assign(s,restored);db=next;photos=images
+ }catch(err){
+ next?.close();indexedDB.deleteDatabase(name);throw err
+ }finally{restoring=false}
+ old.close();indexedDB.deleteDatabase(old.name)
+}
+function backupPage(){
+ page('Datensicherung');
+ add(box,'button','‹ Übersicht',settings);
+ if(!ready||uploads||!crypto.subtle||!currentVersion()){
+ add(box,'p','Die Sicherung benötigt HTTPS und einen verfügbaren Fotospeicher. Warte gegebenenfalls, bis alle Fotos geladen sind.');return
+ }
+ add(box,'p',summary(s,photos.length)).className='backupInfo';
+ add(box,'p','Die Datei enthält deine persönlichen Inhalte und Einstellungen im Klartext. Bewahre sie an einem privaten Ort auf.');
+ const exportButton=add(box,'button','Sicherung erstellen',async()=>{
+ exportButton.disabled=true;output.replaceChildren();output.textContent='Sicherung wird erstellt …';
+ try{
+ const file=await packBackup(s,photos.slice());
+ const url=URL.createObjectURL(file);
+ output.replaceChildren();
+ const link=add(output,'a','Datei speichern · '+(file.size/1048576).toFixed(2).replace('.',',')+' MB');
+ link.href=url;link.download='Lichtblick-'+new Date().toISOString().slice(0,19).replace(/:/g,'-')+'.lichtblick';
+ const release=()=>URL.revokeObjectURL(url);
+ modal.addEventListener('close',release,{once:true});
+ add(output,'p','Prüfe nach dem Speichern, ob die Datei in deinen Downloads oder in „Dateien“ liegt.')
+ }catch{output.textContent='Sicherung fehlgeschlagen. Prüfe Speicherplatz und Daten.'}
+ finally{exportButton.disabled=false}
+ });
+ exportButton.className='primary';
+ const output=add(box,'div');output.className='backupOutput';
+ add(box,'h3','Wiederherstellen');
+ add(box,'p','Wähle eine .lichtblick-Datei. Du siehst zuerst eine Vorschau. Schließe vor dem Ersetzen andere Lichtblick-Fenster.');
+ const input=add(box,'input');input.type='file';input.setAttribute('aria-label','Sicherungsdatei auswählen');
+ const preview=add(box,'div');preview.setAttribute('aria-live','polite');
+ input.onchange=async()=>{
+ preview.replaceChildren();const file=input.files[0];if(!file)return;
+ input.disabled=true;preview.textContent='Datei und Fotos werden geprüft …';
+ try{
+ const result=await unpackBackup(file);
+ preview.replaceChildren();
+ add(preview,'strong','Sicherung vom '+new Date(result.created).toLocaleString('de-DE'));
+ add(preview,'p',summary(result.data,result.images.length)).className='backupInfo';
+ add(preview,'p','Beim Wiederherstellen werden alle aktuellen Einträge, Fotos, Favoriten und Einstellungen ersetzt. Sichere deinen jetzigen Stand vorher separat.');
+ add(preview,'button','Stand ersetzen',async()=>{
+ if(!confirm('Diese Sicherung übernehmen und den aktuellen Stand vollständig ersetzen?'))return;
+ modal.inert=true;modal.oncancel=e=>e.preventDefault();
+ try{await restoreBackup(result)}
+ catch{alert('Wiederherstellung fehlgeschlagen. Der bisherige Stand bleibt erhalten. Prüfe den freien Speicherplatz.');return}
+ finally{modal.inert=false;modal.oncancel=null}
+ modal.close();
+ if(s.day!==date())start();
+ else{paint(s.design,s.shape);background(s.photo);render()}
+ alert('Deine Sicherung wurde wiederhergestellt.')
+ }).className='primary'
+ }catch{preview.textContent='Die Datei konnte nicht geprüft werden. Wähle eine vollständige Lichtblick-Sicherung. Dein Stand bleibt unverändert.'}
+ finally{input.disabled=false}
+ }
 }

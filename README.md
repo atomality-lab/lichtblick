@@ -1,4 +1,4 @@
-# Lichtblick v0.4.0
+# Lichtblick v0.5.0
 
 ## Start
 ZIP entpacken und den gesamten Inhalt mit index.html direkt im gewünschten Verzeichnis auf einem statischen HTTPS-Webserver bereitstellen. Keine Installation von Paketen, keine Schlüssel. Zum Testen am PC im entpackten Ordner mit Python 3 „python -m http.server 8000“ starten und http://localhost:8000/ aufrufen. Ein Doppelklick auf index.html reicht für die Offline-Funktion nicht aus.
@@ -13,7 +13,6 @@ Unter dem Zahnrad kannst du Fotos, Gedanken und Challenges hinzufügen. Eigene F
 ## Inhalt und Ausblick
 130 Gedanken einschließlich 20 literarischer Auszüge (Autor und Werk jeweils am Text, Zeilenumbrüche und Schreibweisen teils angepasst), 50 Challenges, sechs Kartenformen und zehn KI-generierte Naturmotive. Die Hintergrundmotive sind für kleine Bildschirme gedacht. Für größere Displays kannst du eigene hochauflösende Fotos verwenden.
 
-Geplant sind Push-Erinnerungen, Journal-Export und „Heute brauche ich …“ mit Impulsen nach Stimmung. Bei späteren Änderungen auch die Cache-Version in sw.js erhöhen.
 
 ## Update von v0.1.0
 Alle App-Dateien am bisherigen Ort ersetzen. Adresse, Pfad und Browserprofil beibehalten. Die Websitedaten behalten. Einmal online öffnen, kurz warten, alle Lichtblick-Fenster und Tabs schließen und erneut öffnen. Die Version steht unten in den Einstellungen. Eigene Einträge ohne Kategorie erhalten „Eigene“. Fotos nutzen die bisherige lokale Datenbank.
@@ -32,12 +31,24 @@ Wähle mehrere Formen für zufällige Wechsel oder eine feste Form über das Aus
 
 ## Neu in v0.4.0 · Datensicherung
 
-Ersetze die Dateien am bisherigen Ort, öffne die App online, schließe nach dem Laden alle Lichtblick-Fenster und öffne sie erneut. Prüfe unten in den Einstellungen die Version v0.4.0. Behalte beim Update den Browser, die Webadresse und die Websitedaten bei.
+Ersetze die Dateien am bisherigen Ort, öffne die App online, schließe nach dem Laden alle Lichtblick-Fenster und öffne sie erneut. Prüfe unten in den Einstellungen die Version v0.5.0. Behalte beim Update den Browser, die Webadresse und die Websitedaten bei.
 
 1. Wähle im Zahnrad „Datensicherung“ und dann „Sicherung erstellen“.
 2. Tippe auf „Datei speichern“. Bewahre die Datei mit der Endung .lichtblick privat auf, möglichst auch auf einem zweiten Gerät. Sie ist unverschlüsselt. Fertige nach wichtigen Änderungen eine neue Sicherung an.
 3. Zum Prüfen wählst du die gespeicherte Datei unter „Wiederherstellen“ aus. Lichtblick prüft die Integrität der Daten und Fotos. Vergleiche Datum, Anzahl der Inhalte und Farbwelt. Du kannst die Vorschau ohne Änderungen schließen.
-4. Zum Übertragen auf ein anderes Gerät öffnest du dort Lichtblick v0.4.0 und wählst dieselbe Datei aus. Sichere bei Bedarf zuerst den dortigen Stand. Schließe weitere Lichtblick-Fenster. Erst „Stand ersetzen“ und die anschließende Bestätigung ersetzen alle bisherigen Daten. Es gibt keine Zusammenführung.
+4. Zum Übertragen auf ein anderes Gerät öffnest du dort Lichtblick v0.5.0 und wählst dieselbe Datei aus. Sichere bei Bedarf zuerst den dortigen Stand. Schließe weitere Lichtblick-Fenster. Erst „Stand ersetzen“ und die anschließende Bestätigung ersetzen alle bisherigen Daten. Es gibt keine Zusammenführung.
 5. Die Fotos werden vor dem Umschalten separat gespeichert. Halte dafür zusätzlich freien Speicherplatz in Größe der Fotos bereit. Lass Lichtblick währenddessen geöffnet.
 
 Enthalten sind eigene Gedanken und Challenges mit Kategorien, eigene Fotos in der von Lichtblick gespeicherten Qualität, Favoriten, Filter, Gestaltung, zuletzt verwendete Inhalte und der Tagesstand. Mitgelieferte Texte und Bilder gehören zur App und werden über ihre Kennungen zugeordnet. Bei einer älteren Sicherung beginnt nach dem Einlesen ein neuer Tag. Die Sicherung ist manuell und funktioniert ohne Benutzerkonto. Verwende nur vertrauenswürdige eigene Sicherungen. Die Prüfsummen erkennen Beschädigungen, bestätigen aber keine Herkunft.
+
+## v0.5.0 · Lenk mich ab
+
+Sichere vor dem Update den bisherigen Stand über die Datensicherung. Ersetze die Dateien im gleichen Webverzeichnis und behalte die Websitedaten. Schließe nach dem ersten Online-Aufruf alle Fenster von Lichtblick und öffne die App erneut.
+
+Das Funkeln rechts neben dem Herzen öffnet eine kurze Aufgabe. Weiß bedeutet ungeöffnet, Gold angesehen und ausgefüllt erledigt. „Andere Idee“ wechselt nur die Ablenkung. Jede neue Idee lässt sich unabhängig von der Challenge erledigen. Am Folgetag beginnt die Auswahl neu.
+
+Im Zahnrad unter „Lenk mich ab“ kannst du die Aufgaben durchsuchen, Kategorien auswählen und deine eigenen Ideen ergänzen. Der CSV-Export enthält nur deine eigenen Ideen. Diese Datei kannst du im gleichen Bereich wieder importieren. Die vollständige Datensicherung enthält auch deine Ablenkungen und deren Status. Sicherungen aus v0.4.0 lassen sich übernehmen.
+
+## Icon vor dem Hochladen auswählen
+
+Abendrot ist voreingestellt. Für einen anderen Verlauf kopiere beide PNG-Dateien aus Icons/Nachtblau, Icons/Rosa oder Icons/Salbei in den Hauptordner neben index.html und ersetze dort 192.png und 512.png. Der Ordner Icons muss nicht auf den Server. Bereits installierte Verknüpfungen können zunächst das alte Symbol behalten. Die Darstellung der Ecken hängt vom Gerät ab.

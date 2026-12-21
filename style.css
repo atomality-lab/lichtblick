@@ -51,3 +51,4 @@ dialog.preview::backdrop{background:none;backdrop-filter:none}
 .backupInfo{background:#e8f0df;color:#203e32;border-left:4px solid #53755e;padding:14px;border-radius:10px;line-height:1.55}
 .backupOutput a{display:block;color:#203e32;background:#dce9d5;text-align:center;border-radius:18px;padding:14px;font-weight:600;margin:12px 0}
 .backupOutput:not(:empty){margin-top:12px}
+footer{padding-inline:7%}footer button{flex-shrink:0}footer button[hidden]{display:none}

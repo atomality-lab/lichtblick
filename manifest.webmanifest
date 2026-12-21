@@ -1,1 +1,1 @@
-{"name":"Lichtblick","short_name":"Lichtblick","lang":"de","start_url":"./","display":"standalone","background_color":"#594633","theme_color":"#594633","icons":[{"src":"192.png","sizes":"192x192","type":"image/png"},{"src":"512.png","sizes":"512x512","type":"image/png"}]}
+{"name":"Lichtblick","short_name":"Lichtblick","lang":"de","start_url":"./","display":"standalone","background_color":"#192440","theme_color":"#192440","icons":[{"src":"192.png","sizes":"192x192","type":"image/png"},{"src":"512.png","sizes":"512x512","type":"image/png"}]}

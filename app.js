@@ -19,6 +19,7 @@ const get=id=>all().find(t=>t.id===id);
 const themes=['Freundlichkeit','Selbstliebe','Kreativität','Verbundenheit','Natur','Musik','Reflexion','Selbstfürsorge','Kreativität','Dankbarkeit','Reflexion','Achtsamkeit','Kreativität','Selbstfürsorge','Dankbarkeit','Natur','Kreativität','Verbundenheit','Kreativität','Achtsamkeit','Verbundenheit','Selbstliebe','Neugier','Achtsamkeit','Musik','Kreativität','Selbstfürsorge','Neugier','Reflexion','Verbundenheit','Kreativität','Musik','Kreativität','Selbstfürsorge','Achtsamkeit','Reflexion','Verbundenheit','Kreativität','Selbstfürsorge','Freundlichkeit','Kreativität','Achtsamkeit','Musik','Kreativität','Reflexion','Natur','Selbstfürsorge','Kreativität','Verbundenheit','Reflexion'];
 library.filter(t=>t.kind==='c').forEach((t,i)=>t.category=themes[i]);
 s.excluded??={t:[],c:[]};
+s.excluded.d??=[];s.funState??=0;
 s.own.forEach(t=>t.category||='Eigene');
 const uid=()=>crypto.randomUUID?.()||Date.now()+'-'+Math.random();
 const categories=k=>[...new Set(all().filter(t=>t.kind===k).map(t=>t.category))].sort((a,b)=>a.localeCompare(b,'de'));
@@ -61,11 +62,12 @@ function filters(k){
 function manage(k){
  if(k==='p')return gallery();
  const fav=k==='f',kind=fav?'t':k;
- page({t:'Meine Gedanken',c:'Challenges',f:'Favoriten'}[k]);
+ page({t:'Meine Gedanken',c:'Challenges',d:'Lenk mich ab',f:'Favoriten'}[k]);
  add(box,'button','‹ Übersicht',settings);
  if(!fav){
  add(box,'button','＋ Neuer Eintrag',()=>edit(k)).className='primary';
  add(box,'button','Importieren',()=>importPage(k));
+ if(k==='d'&&s.own.some(t=>t.kind==='d'))add(box,'button','Eigene als CSV speichern',exportFun);
  add(box,'button','Tägliche Auswahl · '+pool(k).length,()=>filters(k))
  }
  const query=add(box,'input');query.type='search';query.placeholder='Text, Kategorie oder Quelle';
@@ -85,8 +87,8 @@ function manage(k){
  add(row,'div',t.text).className='quote';
  if(t.author)add(row,'div',t.author).className='meta';
  add(row,'button','Anzeigen',()=>{
- if(s[kind]!==t.id){s[kind]=t.id;(s.used[kind]??=[]).push(t.id);if(kind==='c')s.state=0}
- render();if(kind==='c')challenge();else modal.close()
+ if(s[kind]!==t.id){s[kind]=t.id;(s.used[kind]??=[]).push(t.id);if(kind==='c')s.state=0;if(kind==='d')s.funState=0}
+ render();if(kind==='c')challenge();else if(kind==='d')distract();else modal.close()
  });
  if(kind==='t'){
  const label=()=>s.fav.includes(t.id)?'★ Entfernen':'☆ Merken';
@@ -114,7 +116,7 @@ function manage(k){
 function edit(k,item){
  page('Eintrag');
  const field=add(box,'textarea');field.rows=4;field.maxLength=160;field.placeholder='Dein Text (max. 160 Zeichen)';field.value=item?.text||'';
- const author=add(box,'input');author.hidden=k==='c';author.placeholder='Autor oder Quelle (optional)';author.maxLength=50;author.value=item?.author||'';
+ const author=add(box,'input');author.hidden=k!=='t';author.placeholder='Autor oder Quelle (optional)';author.maxLength=50;author.value=item?.author||'';
  add(box,'div','Kategorie auswählen oder eintragen').className='meta';
  const cat=categoryField(k,item?.category);
  add(box,'button','Speichern',()=>{
@@ -149,7 +151,7 @@ function draw(k){
  if(!free.length){s.used[k]=[];free=a}
  s[k]=choose(free.filter(id=>id!==s[k]))||free[0];
  (s.used[k]??=[]).push(s[k]);
- if(k==='c')s.state=0;
+ if(k==='c')s.state=0;if(k==='d')s.funState=0;
 }
 function fit(){
  let size=Number(activeLook.size);
@@ -163,6 +165,9 @@ function render(){
  $('star').setAttribute('aria-pressed',String(s.fav.includes(s.t)));
  $('heart').className=['','gold','filled'][s.state];
  $('heart').hidden=!!s.hide;
+ $('spark').hidden=!!s.hideFun;
+ $('spark').className=['','gold','filled'][s.funState];
+ $('spark').setAttribute('aria-label','Lenk mich ab'+['',', angesehen',', erledigt'][s.funState]);
  $('next').disabled=pool('t').length<2&&pool('t').some(t=>t.id===s.t);
  fit();save()
 }
@@ -177,8 +182,9 @@ function background(id){
 }
 function start(){
  if(s.day!==date()){
- modal.close();s.day=date();draw('t');draw('c')
+ modal.close();s.day=date();draw('t');draw('c');draw('d')
  }
+ if(!s.d)draw('d');
  s.shape=nextShape(s.design.shapes,s.shape);paint(s.design,s.shape);
  background();render()
 }
@@ -213,12 +219,13 @@ function settings(){
  page('Einstellungen');
  add(box,'button','Gestaltung  ›',designPage).className='designLink';
  add(box,'button','Datensicherung  ›',backupPage).className='backupLink';
- for(const [k,name] of Object.entries({p:'Meine Fotos',t:'Meine Gedanken',c:'Meine Challenges',f:'Meine Favoriten'})){
+ for(const [k,name] of Object.entries({p:'Meine Fotos',t:'Meine Gedanken',c:'Meine Challenges',d:'Lenk mich ab',f:'Meine Favoriten'})){
  add(box,'button',name+'  ›',()=>manage(k)).style.cssText='display:block;width:100%;text-align:left;margin:10px 0'
  }
+ check('Lenk mich ab anzeigen',!s.hideFun,v=>s.hideFun=!v);
  check('Tageschallenge anzeigen',!s.hide,v=>s.hide=!v);
  add(box,'p','Tippe aufs Bild, um die Symbole aus- oder einzublenden. Ein gewechselter Gedanke bleibt bis morgen.');
- add(box,'p','Lichtblick · v0.4.0 · Deine Inhalte bleiben in diesem Browser auf diesem Gerät. Beim Löschen der Websitedaten gehen sie verloren.')
+ add(box,'p','Lichtblick · v0.5.0 · Deine Inhalte bleiben in diesem Browser auf diesem Gerät. Beim Löschen der Websitedaten gehen sie verloren.')
 }
 $('settings').onclick=settings;
 function write(method,value){
@@ -279,7 +286,7 @@ function parseImport(data,csv,k,category){
  return {items,bad,duplicates}
 }
 function importPage(k){
- page(k==='t'?'Gedanken importieren':'Challenges importieren');
+ page(k==='t'?'Gedanken importieren':k==='d'?'Ablenkungen importieren':'Challenges importieren');
  add(box,'button','‹ Zurück',()=>manage(k));
  add(box,'p','TXT mit einem Text pro Zeile oder CSV mit Kopfzeile „Text;Kategorie;Autor“. Kategorie und Autor sind optional. Bitte UTF-8 verwenden.');
  add(box,'div','Kategorie für Zeilen ohne Angabe').className='meta';
@@ -432,7 +439,7 @@ async function digest(blob){
 }
 function summary(data,n){
  const thoughts=data.own.filter(t=>t.kind==='t').length;
- return [thoughts+' eigene Gedanken',(data.own.length-thoughts)+' eigene Challenges',n+' eigene Fotos',data.fav.length+' Favoriten','Farbwelt „'+palettes[data.design.palette][0]+'“'].join(' · ')
+ return [thoughts+' eigene Gedanken',data.own.filter(t=>t.kind==='c').length+' eigene Challenges',data.own.filter(t=>t.kind==='d').length+' eigene Ablenkungen',n+' eigene Fotos',data.fav.length+' Favoriten','Farbwelt „'+palettes[data.design.palette][0]+'“'].join(' · ')
 }
 function checkState(data){
  const arr=Array.isArray, str=x=>typeof x==='string', flag=x=>x===undefined||typeof x==='boolean';
@@ -440,10 +447,15 @@ function checkState(data){
  requireValid(data&&arr(data.own)&&arr(data.fav)&&data.design&&data.off&&data.used&&data.excluded);
  const map=new Map(library.map(x=>[x.id,x.kind]));
  for(const t of data.own){
- requireValid(t&&str(t.id)&&t.id&&!map.has(t.id)&&t.mine===true&&['t','c'].includes(t.kind)&&str(t.text)&&t.text.trim()&&t.text.length<=160&&str(t.category)&&t.category.length<=35&&(t.author===undefined||str(t.author)&&t.author.length<=50));
+ requireValid(t&&str(t.id)&&t.id&&!map.has(t.id)&&t.mine===true&&['t','c','d'].includes(t.kind)&&str(t.text)&&t.text.trim()&&t.text.length<=160&&str(t.category)&&t.category.length<=35&&(t.author===undefined||str(t.author)&&t.author.length<=50));
  map.set(t.id,t.kind)
  }
- for(const k of ['t','c']){
+ if(data.d===undefined){
+ data.excluded.d=[];data.used.d=[];data.funState=0;
+ data.d=choose(library.filter(t=>t.kind==='d')).id
+ }
+ requireValid(flag(data.hideFun)&&[0,1,2].includes(data.funState));
+ for(const k of ['t','c','d']){
  requireValid(map.get(data[k])===k&&flag(data.off[k])&&arr(data.used[k])&&data.used[k].every(str)&&arr(data.excluded[k])&&data.excluded[k].every(str));
  requireValid([...data.own,...library].some(t=>t.kind===k&&(!data.off[k]||t.mine)&&!data.excluded[k].includes(t.category)))
  }
@@ -574,4 +586,24 @@ function backupPage(){
  }catch{preview.textContent='Die Datei konnte nicht geprüft werden. Wähle eine vollständige Lichtblick-Sicherung. Dein Stand bleibt unverändert.'}
  finally{input.disabled=false}
  }
+}
+
+function distract(){
+ s.funState||=1;render();page('Lenk mich ab');
+ add(box,'blockquote',get(s.d).text);
+ add(box,'button',s.funState===2?'Haken entfernen':'Erledigt ✓',()=>{
+ s.funState=s.funState===2?1:2;render();modal.close()
+ }).className='primary';
+ if(pool('d').some(t=>t.id!==s.d))add(box,'button','Andere Idee ↻',()=>{draw('d');distract()})
+}
+$('spark').onclick=distract;
+function funCSV(){
+ const cell=v=>'"'+v.replaceAll('"','""')+'"';
+ return '\uFEFFText;Kategorie\r\n'+s.own.filter(t=>t.kind==='d').map(t=>[t.text,t.category].map(cell).join(';')).join('\r\n')
+}
+function exportFun(){
+ const link=document.createElement('a');
+ link.download='Lichtblick-Ablenkungen.csv';
+ link.href=URL.createObjectURL(new Blob([funCSV()],{type:'text/csv;charset=utf-8'}));
+ document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000)
 }

@@ -1,4 +1,4 @@
-*{box-sizing:border-box}body{margin:0;background:#594633;color:#432e1d;font:17px system-ui}main{position:fixed;inset:0;background:center/cover;display:grid;place-items:center;isolation:isolate}main:before{content:"";position:absolute;inset:0;background:linear-gradient(#130e0988,transparent 30% 70%,#130e0999);z-index:-1}
+*{box-sizing:border-box}body{margin:0;background:var(--system-color,#fff7e6);color:#432e1d;font:17px system-ui}main{position:fixed;inset:0;background:center/cover;display:grid;place-items:center;isolation:isolate}main:before{content:"";position:absolute;inset:0;background:linear-gradient(#130e0988,transparent 30% 70%,#130e0999);z-index:-1}
 header,footer{position:absolute;width:min(100%,760px);display:flex;align-items:center;justify-content:space-between;color:white;padding:0 6%;font:clamp(25px,6vw,34px) Georgia;filter:drop-shadow(0 1px 5px #342316)}header{top:calc(18px + env(safe-area-inset-top))}footer{bottom:calc(22px + env(safe-area-inset-bottom));padding:0 10%}
 button{cursor:pointer;border:none;border-radius:20px;font:inherit;color:inherit;background:#efe2cc;min-height:44px;padding:8px 14px}main button{background:none;width:52px;height:52px;padding:10px}svg{width:100%;height:100%;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}.gold,.filled{color:#ffda86}.filled svg{fill:currentColor}.quiet :is(header,footer){visibility:hidden}
 article{background:linear-gradient(130deg,#fff7e6,#fae8c9);box-shadow:0 8px 36px #35231125;border-radius:10%;width:min(72vw,395px,60dvh);aspect-ratio:1;display:grid;place-items:center;text-align:center;position:relative;font:36px/1.16 Georgia,serif;text-wrap:balance;overflow-wrap:anywhere}
@@ -52,3 +52,13 @@ dialog.preview::backdrop{background:none;backdrop-filter:none}
 .backupOutput a{display:block;color:#203e32;background:#dce9d5;text-align:center;border-radius:18px;padding:14px;font-weight:600;margin:12px 0}
 .backupOutput:not(:empty){margin-top:12px}
 footer{padding-inline:7%}footer button{flex-shrink:0}footer button[hidden]{display:none}
+
+/* Nur die vom Gerät ausgewiesenen Systembereiche einfärben. */
+html{background:var(--system-color,#fff7e6)}
+body::before,body::after{content:"";position:fixed;left:0;right:0;pointer-events:none;z-index:2;background:var(--system-color,#fff7e6)}
+body::before{top:0;height:env(safe-area-inset-top,0px)}
+body::after{bottom:0;height:env(safe-area-inset-bottom,0px)}
+@media(orientation:landscape) and (max-height:550px){
+ header{top:calc(1px + env(safe-area-inset-top,0px))}
+ footer{bottom:env(safe-area-inset-bottom,0px)}
+}

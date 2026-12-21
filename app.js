@@ -225,7 +225,7 @@ function settings(){
  check('Lenk mich ab anzeigen',!s.hideFun,v=>s.hideFun=!v);
  check('Tageschallenge anzeigen',!s.hide,v=>s.hide=!v);
  add(box,'p','Tippe aufs Bild, um die Symbole aus- oder einzublenden. Ein gewechselter Gedanke bleibt bis morgen.');
- add(box,'p','Lichtblick · v0.5.0 · Deine Inhalte bleiben in diesem Browser auf diesem Gerät. Beim Löschen der Websitedaten gehen sie verloren.')
+ add(box,'p','Lichtblick · v0.5.1 · Deine Inhalte bleiben in diesem Browser auf diesem Gerät. Beim Löschen der Websitedaten gehen sie verloren.')
 }
 $('settings').onclick=settings;
 function write(method,value){
@@ -330,11 +330,18 @@ const palettes={
 const defaults=()=>({font:'classic',size:42,palette:'honey',opacity:100,ornament:'auto',shapes:Object.keys(shapes)});
 s.design??=defaults();
 let activeLook=s.design;
+function systemColor(palette){
+ const color=palettes[palette][2];
+ $("systemColor").setAttribute("content",color);
+ document.documentElement.style.setProperty("--system-color",color)
+}
+systemColor(s.design.palette);
 function nextShape(list,current){
  return choose(list.filter(x=>x!==current))||list[0]
 }
 function paint(d,shape){
  activeLook=d;
+ systemColor(d.palette);
  const [,light,dark,ink,accent]=palettes[d.palette];
  const alpha=Math.round(255*d.opacity/100).toString(16).padStart(2,'0');
  card.className=shape;
